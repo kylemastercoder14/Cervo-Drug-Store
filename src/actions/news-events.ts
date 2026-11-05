@@ -9,6 +9,10 @@ import {
   updateFacebookPageNews,
 } from "@/lib/facebook";
 import { syncFacebookPostToNews } from "@/lib/facebook-news";
+import {
+  getFacebookTokenConfiguration,
+  saveFacebookPageAccessToken,
+} from "@/lib/facebook-settings";
 import { NewsEventValidation } from "@/lib/validators";
 import { z } from "zod";
 
@@ -28,6 +32,57 @@ export const getAllNewsEvents = async () => {
   } catch (error) {
     console.error(error);
     return { error: "Something went wrong." };
+  }
+};
+
+export const getFacebookSettingsStatus = async () => {
+  const { user, error: accessError } = await getAdminForMutation();
+
+  if (!user) {
+    return { error: accessError || "Admin permission required." };
+  }
+
+  try {
+    return { data: await getFacebookTokenConfiguration() };
+  } catch (error) {
+    console.error("Failed to load Facebook settings status:", error);
+    return { error: "Failed to load Facebook settings." };
+  }
+};
+
+export const updateFacebookPageAccessToken = async (token: string) => {
+  const { user, error: accessError } = await getAdminForMutation();
+
+  if (!user) {
+    return { error: accessError || "Admin permission required." };
+  }
+
+  const normalizedToken = token.trim();
+  if (!normalizedToken) {
+    return { error: "A Facebook Page access token is required." };
+  }
+
+  if (normalizedToken.length < 20) {
+    return { error: "That Facebook access token appears to be incomplete." };
+  }
+
+  try {
+    const settings = await saveFacebookPageAccessToken(normalizedToken);
+
+    await db.logs.create({
+      data: {
+        action: `${user.name} updated the Facebook Page access token at ${new Date().toLocaleString()}`,
+        adminId: user.id,
+      },
+    });
+
+    return {
+      success: "Facebook Page access token saved. Future syncs will use it immediately.",
+      data: { updatedAt: settings.updatedAt },
+    };
+  } catch (error) {
+    console.error("Failed to save Facebook Page access token:", error);
+    return { error: "Failed to save the Facebook Page access token." };
   }
 };
 

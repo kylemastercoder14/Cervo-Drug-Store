@@ -5,7 +5,7 @@ import {
   QueryClient,
 } from "@tanstack/react-query";
 import React from "react";
-import { getAllNewsEvents } from "@/actions/news-events";
+import { getAllNewsEvents, getFacebookSettingsStatus } from "@/actions/news-events";
 import { getFacebookSyncStatus, runFacebookNewsSync } from "@/lib/facebook-sync";
 import NewsEventClient from "./_components/client";
 import AddNewsEvents from "./_components/add-news-event";
@@ -26,6 +26,9 @@ const AdminNewsAndEvents = async () => {
   }
 
   const syncStatus = await getFacebookSyncStatus();
+  const facebookSettings = isAdminRole(user?.role)
+    ? await getFacebookSettingsStatus()
+    : undefined;
 
   // Prefetch the data from the server
   await queryClient.prefetchQuery({
@@ -46,7 +49,10 @@ const AdminNewsAndEvents = async () => {
         <AdminOnly><AddNewsEvents /></AdminOnly>
       </div>
       <HydrationBoundary state={dehydratedState}>
-        <NewsEventClient syncStatus={syncStatus} />
+        <NewsEventClient
+          syncStatus={syncStatus}
+          facebookSettings={facebookSettings?.data ?? null}
+        />
       </HydrationBoundary>
     </div>
   );

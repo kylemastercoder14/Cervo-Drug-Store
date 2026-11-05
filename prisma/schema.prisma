@@ -219,6 +219,14 @@ model News {
   updatedAt          DateTime @updatedAt
 }
 
+// A single, admin-managed configuration record for Facebook integration.
+// The access token is intentionally never returned to the browser.
+model FacebookSettings {
+  id              String   @id @default("default")
+  pageAccessToken String?  @db.Text
+  updatedAt       DateTime @updatedAt
+}
+
 model LaboratoryServiceCategory {
   id           String   @id @default(cuid())
   name         String

@@ -12,6 +12,7 @@ import {
   ChevronUp,
   Clock3,
   Film,
+  KeyRound,
   Newspaper,
   RefreshCw,
   Search,
@@ -20,7 +21,12 @@ import {
   Trash,
   TriangleAlert,
 } from "lucide-react";
-import { useDeleteNewsEvent, useGetNewsEvent } from "@/data/news-event";
+import { updateFacebookPageAccessToken } from "@/actions/news-events";
+import {
+  useDeleteNewsEvent,
+  useGetNewsEvent,
+  useSyncFacebookPostsToNews,
+} from "@/data/news-event";
 import { NewsEventColumn } from "./column";
 import { CellAction } from "./cell-action";
 import { AdminOnly } from "@/components/admin-access-provider";
@@ -38,6 +44,20 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import AlertModal from "@/components/ui/alert-modal";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 const RECENT_DAYS = 30;
 const PREVIEW_LIMIT = 260;
@@ -54,6 +74,11 @@ type SyncStatus = {
   message: string;
 } | null;
 
+type FacebookSettings = {
+  databaseTokenConfigured: boolean;
+  databaseTokenUpdatedAt: Date | string | null;
+} | null;
+
 const stripHtml = (value: string) =>
   value
     .replace(/<[^>]*>/g, " ")
@@ -61,10 +86,18 @@ const stripHtml = (value: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-const NewsEventClient = ({ syncStatus }: { syncStatus: SyncStatus }) => {
+const NewsEventClient = ({
+  syncStatus,
+  facebookSettings,
+}: {
+  syncStatus: SyncStatus;
+  facebookSettings: FacebookSettings;
+}) => {
   const { data: newsEventData, error, isLoading } = useGetNewsEvent();
   const { mutateAsync: deleteNewsEvent, isPending: isDeleting } =
     useDeleteNewsEvent();
+  const { mutateAsync: syncFacebookPosts, isPending: isSyncing } =
+    useSyncFacebookPostsToNews({ silent: true });
   const [isMounted, setIsMounted] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [sortBy, setSortBy] = useState("newest");
@@ -72,6 +105,9 @@ const NewsEventClient = ({ syncStatus }: { syncStatus: SyncStatus }) => {
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
+  const [facebookSettingsOpen, setFacebookSettingsOpen] = useState(false);
+  const [facebookAccessToken, setFacebookAccessToken] = useState("");
+  const [isSavingFacebookToken, setIsSavingFacebookToken] = useState(false);
 
   useEffect(() => {
     setIsMounted(true);
@@ -210,6 +246,45 @@ const NewsEventClient = ({ syncStatus }: { syncStatus: SyncStatus }) => {
     setBatchDeleteOpen(false);
   };
 
+  const handleSyncFacebookPosts = async () => {
+    const toastId = toast.loading("Syncing Facebook posts to News & Events...");
+
+    try {
+      const result = await syncFacebookPosts();
+      if (result?.error) {
+        throw new Error(result.error);
+      }
+
+      toast.success(result?.success || "Facebook posts synced.", { id: toastId });
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to sync Facebook posts.",
+        { id: toastId },
+      );
+    }
+  };
+
+  const handleSaveFacebookToken = async () => {
+    setIsSavingFacebookToken(true);
+
+    try {
+      const result = await updateFacebookPageAccessToken(facebookAccessToken);
+      if (result?.error) {
+        throw new Error(result.error);
+      }
+
+      setFacebookAccessToken("");
+      setFacebookSettingsOpen(false);
+      toast.success(result?.success || "Facebook Page access token saved.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to save Facebook access token.",
+      );
+    } finally {
+      setIsSavingFacebookToken(false);
+    }
+  };
+
   if (!isMounted) {
     return null;
   }
@@ -225,6 +300,40 @@ const NewsEventClient = ({ syncStatus }: { syncStatus: SyncStatus }) => {
           selectedIds.length === 1 ? "" : "s"
         }?`}
       />
+      <Dialog
+        open={facebookSettingsOpen}
+        onOpenChange={(open) => {
+          setFacebookSettingsOpen(open);
+          if (!open) setFacebookAccessToken("");
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Facebook Page access token</DialogTitle>
+            <DialogDescription>
+              Paste a new Page access token here when Meta replaces or expires it.
+              It is encrypted in the database and is never shown again after saving.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            type="password"
+            autoComplete="off"
+            value={facebookAccessToken}
+            onChange={(event) => setFacebookAccessToken(event.target.value)}
+            placeholder="Paste Facebook Page access token"
+            aria-label="Facebook Page access token"
+          />
+          <DialogFooter>
+            <Button
+              type="button"
+              onClick={handleSaveFacebookToken}
+              disabled={!facebookAccessToken.trim() || isSavingFacebookToken}
+            >
+              {isSavingFacebookToken ? "Saving..." : "Save token"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <div className="rounded-xl border bg-white p-4 shadow-sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="flex items-start gap-3">
@@ -263,6 +372,39 @@ const NewsEventClient = ({ syncStatus }: { syncStatus: SyncStatus }) => {
           </div>
 
           <div className="flex flex-wrap gap-2 text-xs">
+            <AdminOnly>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setFacebookSettingsOpen(true)}
+                    >
+                      <KeyRound className="mr-2 h-4 w-4" />
+                      {facebookSettings?.databaseTokenConfigured
+                        ? "Update Facebook token"
+                        : "Set Facebook token"}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-xs text-center leading-relaxed">
+                    This token connects Facebook to News & Events. If you do not
+                    have a valid Page access token, contact your developer to
+                    configure or replace it for you.
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleSyncFacebookPosts}
+                disabled={isSyncing}
+              >
+                <RefreshCw className={`mr-2 h-4 w-4 ${isSyncing ? "animate-spin" : ""}`} />
+                {isSyncing ? "Syncing..." : "Sync Facebook posts"}
+              </Button>
+            </AdminOnly>
             <Badge variant="outline" className="gap-1 rounded-full px-3 py-1">
               <Clock3 className="h-3.5 w-3.5" />
               {syncStatus?.ranAt

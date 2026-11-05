@@ -1,3 +1,5 @@
+import { getDatabaseFacebookPageAccessToken } from "@/lib/facebook-settings";
+
 const GRAPH_API_VERSION = "v25.0";
 const POST_READ_FIELDS =
   "id,message,full_picture,permalink_url,created_time,attachments{type,url,target{id,url},media,subattachments{type,url,target{id,url},media}}";
@@ -20,6 +22,7 @@ type GraphPageAccount = {
 type FacebookTokenCandidate = {
   token: string;
   source:
+    | "DATABASE_PAGE_ACCESS_TOKEN"
     | "FACEBOOK_PAGE_ACCESS_TOKEN"
     | "FACEBOOK_USER_ACCESS_TOKEN_PAGE"
     | "FACEBOOK_USER_ACCESS_TOKEN";
@@ -137,18 +140,18 @@ export const normalizeFacebookError = (message?: string) => {
   }
 
   if (message.includes("Application has been deleted")) {
-    return "The configured Facebook access token belongs to a deleted or disabled Meta app. Generate a new Page access token from an active Meta app, then update FACEBOOK_PAGE_ACCESS_TOKEN in .env.";
+    return "The configured Facebook access token belongs to a deleted or disabled Meta app. Generate a new Page access token from an active Meta app, then update it in News & Events Facebook settings.";
   }
 
   if (message.includes("Error validating access token")) {
-    return "The configured Facebook access token is invalid or expired. Generate a new token and update your Facebook env settings.";
+    return "The configured Facebook access token is invalid or expired. Generate a new token and update it in News & Events Facebook settings.";
   }
 
   if (
     message.includes("pages_read_engagement") ||
     message.includes("pages_read_user_content")
   ) {
-    return "The Facebook token used by the server cannot read the Page feed. Generate a Page access token that includes pages_read_engagement and pages_read_user_content for this Page, then reload PM2 with the updated env.";
+    return "The Facebook token used by the server cannot read the Page feed. Generate a Page access token with pages_read_engagement and pages_read_user_content, then update it in News & Events Facebook settings.";
   }
 
   return message;
@@ -189,7 +192,9 @@ export async function readGraphJson<T>(url: string, init?: RequestInit) {
 }
 
 export async function resolvePageAccessToken(pageId: string) {
-  const explicitPageToken = process.env.FACEBOOK_PAGE_ACCESS_TOKEN?.trim();
+  const databasePageToken = await getDatabaseFacebookPageAccessToken();
+  const explicitPageToken =
+    databasePageToken || process.env.FACEBOOK_PAGE_ACCESS_TOKEN?.trim();
   if (explicitPageToken) {
     return explicitPageToken;
   }
@@ -197,7 +202,7 @@ export async function resolvePageAccessToken(pageId: string) {
   const userToken = process.env.FACEBOOK_USER_ACCESS_TOKEN?.trim();
   if (!userToken) {
     throw new Error(
-      "Missing Facebook access token. Set FACEBOOK_PAGE_ACCESS_TOKEN or FACEBOOK_USER_ACCESS_TOKEN in .env.",
+      "Missing Facebook access token. Save a Page access token in News & Events Facebook settings, or configure FACEBOOK_PAGE_ACCESS_TOKEN / FACEBOOK_USER_ACCESS_TOKEN on the server.",
     );
   }
 
@@ -245,11 +250,15 @@ async function resolveReadTokenCandidates(
     candidates.push(candidate);
   };
 
-  const explicitPageToken = process.env.FACEBOOK_PAGE_ACCESS_TOKEN?.trim();
+  const databasePageToken = await getDatabaseFacebookPageAccessToken();
+  const explicitPageToken =
+    databasePageToken || process.env.FACEBOOK_PAGE_ACCESS_TOKEN?.trim();
   if (explicitPageToken) {
     pushCandidate({
       token: explicitPageToken,
-      source: "FACEBOOK_PAGE_ACCESS_TOKEN",
+      source: databasePageToken
+        ? "DATABASE_PAGE_ACCESS_TOKEN"
+        : "FACEBOOK_PAGE_ACCESS_TOKEN",
     });
   }
 
@@ -257,7 +266,7 @@ async function resolveReadTokenCandidates(
   if (!userToken) {
     if (candidates.length === 0) {
       throw new Error(
-        "Missing Facebook access token. Set FACEBOOK_PAGE_ACCESS_TOKEN or FACEBOOK_USER_ACCESS_TOKEN in .env.",
+        "Missing Facebook access token. Save a Page access token in News & Events Facebook settings, or configure FACEBOOK_PAGE_ACCESS_TOKEN / FACEBOOK_USER_ACCESS_TOKEN on the server.",
       );
     }
 
