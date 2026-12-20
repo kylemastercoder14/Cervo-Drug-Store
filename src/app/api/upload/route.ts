@@ -1,7 +1,10 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 
-import { uploadBufferToPublicStorage } from "@/lib/server-upload";
+import {
+  StorageUploadError,
+  uploadBufferToPublicStorage,
+} from "@/lib/server-upload";
 
 export const runtime = "nodejs";
 
@@ -54,7 +57,12 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("File upload failed:", error);
     return NextResponse.json(
-      { error: "The upload service is unavailable. Please try again later." },
+      {
+        error:
+          error instanceof StorageUploadError
+            ? error.message
+            : "The upload service is unavailable. Please try again later.",
+      },
       { status: 500 },
     );
   }
