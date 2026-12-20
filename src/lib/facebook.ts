@@ -2,7 +2,9 @@ import { getDatabaseFacebookPageAccessToken } from "@/lib/facebook-settings";
 
 const GRAPH_API_VERSION = "v25.0";
 const POST_READ_FIELDS =
-  "id,message,full_picture,permalink_url,created_time,source,object_id,attachments{type,media_type,url,target{id,url},media{source,image{src}},subattachments{type,media_type,url,target{id,url},media{source,image{src}}}}";
+  "id,message,full_picture,permalink_url,created_time,source,object_id";
+const ATTACHMENT_READ_FIELDS =
+  "type,media_type,url,target{id,url},media{source,image{src}}";
 
 type GraphErrorPayload = {
   error?: {
@@ -374,11 +376,36 @@ async function fetchFacebookVideoDetails(
   return response.data;
 }
 
+async function fetchFacebookPostAttachments(
+  postId: string,
+  accessToken: string,
+): Promise<FacebookGraphAttachment[]> {
+  const attachmentsUrl = new URL(
+    `https://graph.facebook.com/${GRAPH_API_VERSION}/${postId}/attachments`,
+  );
+  attachmentsUrl.searchParams.set("fields", ATTACHMENT_READ_FIELDS);
+  attachmentsUrl.searchParams.set("access_token", accessToken);
+
+  const response = await readGraphJson<{ data?: FacebookGraphAttachment[] }>(
+    attachmentsUrl.toString(),
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      normalizeFacebookError(response.data.error?.message) ||
+        "Failed to fetch Facebook post attachments.",
+    );
+  }
+
+  return response.data.data ?? [];
+}
+
 async function enrichFacebookVideoPost(
   post: FacebookGraphPost,
   accessToken: string,
 ): Promise<FacebookGraphPost> {
-  const videoAttachment = findVideoAttachment(post.attachments?.data);
+  const attachments = await fetchFacebookPostAttachments(post.id, accessToken);
+  const videoAttachment = findVideoAttachment(attachments);
   const videoId = videoAttachment?.target?.id || post.object_id;
   const videoDetails = videoId
     ? await fetchFacebookVideoDetails(videoId, accessToken)
@@ -386,6 +413,7 @@ async function enrichFacebookVideoPost(
 
   return {
     ...post,
+    attachments: { data: attachments },
     video_source_url:
       post.source || videoAttachment?.media?.source || videoDetails?.source || undefined,
     video_thumbnail_url:
