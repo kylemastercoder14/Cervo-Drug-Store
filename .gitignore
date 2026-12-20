@@ -31,6 +31,7 @@ yarn-error.log*
 
 # Files uploaded to the VPS are persistent application data, not source files.
 /public/uploads/
+/storage/uploads/
 
 # vercel
 .vercel

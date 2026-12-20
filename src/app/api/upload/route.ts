@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 import {
   StorageUploadError,
-  uploadBufferToPublicStorage,
+  uploadBufferToVpsStorage,
 } from "@/lib/server-upload";
 
 export const runtime = "nodejs";
@@ -47,7 +47,7 @@ export async function POST(request: Request) {
 
     const fileName = sanitizeFileName(file.name) || "upload";
     const key = `uploads/${Date.now()}-${crypto.randomUUID()}-${fileName}`;
-    const result = await uploadBufferToPublicStorage({
+    const result = await uploadBufferToVpsStorage({
       buffer: Buffer.from(await file.arrayBuffer()),
       key,
     });

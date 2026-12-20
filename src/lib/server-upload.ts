@@ -8,9 +8,12 @@ export class StorageUploadError extends Error {
   }
 }
 
-const PUBLIC_DIR = path.join(process.cwd(), "public");
+// Files written to `public` after `next build` are not reliably served by every
+// production deployment. Keep uploaded files outside the build instead; the
+// `/media/uploads/*` route serves this directory at runtime.
+const UPLOADS_DIR = path.join(process.cwd(), "storage", "uploads");
 
-export async function uploadBufferToPublicStorage({
+export async function uploadBufferToVpsStorage({
   buffer,
   key,
 }: {
@@ -23,15 +26,15 @@ export async function uploadBufferToPublicStorage({
     .filter((segment) => segment && segment !== "." && segment !== "..");
   const safeKey = safeSegments.join("/");
 
-  if (!safeKey.startsWith("uploads/")) {
-    throw new StorageUploadError("Uploads must be stored inside public/uploads.");
+  if (!safeKey.startsWith("uploads/") || safeSegments.length < 2) {
+    throw new StorageUploadError("Uploads must be stored inside the uploads directory.");
   }
 
-  const publicPath = path.join(PUBLIC_DIR, ...safeSegments);
+  const storagePath = path.join(UPLOADS_DIR, ...safeSegments.slice(1));
 
   try {
-    await fs.mkdir(path.dirname(publicPath), { recursive: true });
-    await fs.writeFile(publicPath, buffer);
+    await fs.mkdir(path.dirname(storagePath), { recursive: true });
+    await fs.writeFile(storagePath, buffer);
   } catch (error) {
     console.error("Failed to write upload to VPS storage:", error);
     throw new StorageUploadError(
@@ -39,5 +42,5 @@ export async function uploadBufferToPublicStorage({
     );
   }
 
-  return { url: `/${safeKey}` };
+  return { url: `/media/${safeKey}` };
 }

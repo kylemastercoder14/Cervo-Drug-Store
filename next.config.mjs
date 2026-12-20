@@ -6,6 +6,18 @@ const __dirname = path.dirname(__filename);
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  async rewrites() {
+    return {
+      beforeFiles: [
+        // URLs saved before VPS storage was introduced used `/uploads/*`.
+        // Keep them working while the media route migrates each file on demand.
+        {
+          source: "/uploads/:path*",
+          destination: "/media/uploads/:path*",
+        },
+      ],
+    };
+  },
   images: {
     domains: [
       "cervo-drugstore.s3.us-east-1.amazonaws.com",

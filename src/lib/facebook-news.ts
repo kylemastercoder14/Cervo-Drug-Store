@@ -1,6 +1,6 @@
 import db from "@/lib/db";
 import { FacebookGraphPost, stripHtml } from "@/lib/facebook";
-import { uploadBufferToPublicStorage } from "@/lib/server-upload";
+import { uploadBufferToVpsStorage } from "@/lib/server-upload";
 
 const DEFAULT_NEWS_IMAGE = "/images/logo.png";
 const VIDEO_EXTENSION_BY_CONTENT_TYPE: Record<string, string> = {
@@ -60,7 +60,7 @@ async function downloadFacebookVideo(post: FacebookGraphPost) {
     post.id,
   )}-${Date.now()}.${extension}`;
 
-  const result = await uploadBufferToPublicStorage({
+  const result = await uploadBufferToVpsStorage({
     buffer,
     key: storageKey,
   });
