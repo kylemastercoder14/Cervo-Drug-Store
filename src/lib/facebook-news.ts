@@ -63,7 +63,6 @@ async function downloadFacebookVideo(post: FacebookGraphPost) {
   const result = await uploadBufferToPublicStorage({
     buffer,
     key: storageKey,
-    contentType: contentType || "video/mp4",
   });
 
   return result.url;

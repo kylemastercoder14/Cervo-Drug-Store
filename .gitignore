@@ -29,6 +29,9 @@ yarn-error.log*
 .env*.local
 .env
 
+# Files uploaded to the VPS are persistent application data, not source files.
+/public/uploads/
+
 # vercel
 .vercel
 

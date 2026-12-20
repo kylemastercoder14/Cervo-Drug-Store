@@ -50,7 +50,6 @@ export async function POST(request: Request) {
     const result = await uploadBufferToPublicStorage({
       buffer: Buffer.from(await file.arrayBuffer()),
       key,
-      contentType: file.type,
     });
 
     return NextResponse.json({ url: result.url });

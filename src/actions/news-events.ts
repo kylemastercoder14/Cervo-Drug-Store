@@ -14,6 +14,7 @@ import {
   getFacebookTokenConfiguration,
   saveFacebookPageAccessToken,
 } from "@/lib/facebook-settings";
+import { recordFacebookSyncStatus } from "@/lib/facebook-sync";
 import { NewsEventValidation } from "@/lib/validators";
 import { z } from "zod";
 
@@ -380,6 +381,18 @@ export const syncFacebookPostsToNews = async () => {
       },
     });
 
+    await recordFacebookSyncStatus({
+      ok: true,
+      mode: "facebook-to-system",
+      source: "admin:manual-facebook-sync",
+      publishedToFacebookCount: 0,
+      importedFromFacebookCount: syncedCount,
+      publishErrors: [],
+      importErrors: [],
+      ranAt: new Date().toISOString(),
+      message: "Facebook sync completed successfully.",
+    });
+
     return {
       success: `Imported ${syncedCount} Facebook post(s) into news/events.`,
       data: {
@@ -387,11 +400,25 @@ export const syncFacebookPostsToNews = async () => {
       },
     };
   } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to sync Facebook posts into news/events.";
+
+    await recordFacebookSyncStatus({
+      ok: false,
+      mode: "facebook-to-system",
+      source: "admin:manual-facebook-sync",
+      publishedToFacebookCount: 0,
+      importedFromFacebookCount: 0,
+      publishErrors: [],
+      importErrors: [message],
+      ranAt: new Date().toISOString(),
+      message: "Facebook sync completed with errors.",
+    });
+
     return {
-      error:
-        error instanceof Error
-          ? error.message
-          : "Failed to sync Facebook posts into news/events.",
+      error: message,
     };
   }
 };

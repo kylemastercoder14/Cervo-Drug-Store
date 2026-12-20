@@ -2,9 +2,9 @@ import { getDatabaseFacebookPageAccessToken } from "@/lib/facebook-settings";
 
 const GRAPH_API_VERSION = "v25.0";
 const POST_READ_FIELDS =
-  "id,message,full_picture,permalink_url,created_time,source,object_id";
+  "id,message,full_picture,permalink_url,created_time";
 const ATTACHMENT_READ_FIELDS =
-  "type,media_type,url,target{id,url},media{source,image{src}}";
+  "type,media_type,url,target{id}";
 
 type GraphErrorPayload = {
   error?: {
@@ -59,8 +59,6 @@ export type FacebookGraphPost = {
   full_picture?: string;
   permalink_url?: string;
   created_time?: string;
-  source?: string;
-  object_id?: string;
   video_source_url?: string;
   video_thumbnail_url?: string;
   attachments?: {
@@ -406,7 +404,7 @@ async function enrichFacebookVideoPost(
 ): Promise<FacebookGraphPost> {
   const attachments = await fetchFacebookPostAttachments(post.id, accessToken);
   const videoAttachment = findVideoAttachment(attachments);
-  const videoId = videoAttachment?.target?.id || post.object_id;
+  const videoId = videoAttachment?.target?.id;
   const videoDetails = videoId
     ? await fetchFacebookVideoDetails(videoId, accessToken)
     : null;
@@ -415,7 +413,7 @@ async function enrichFacebookVideoPost(
     ...post,
     attachments: { data: attachments },
     video_source_url:
-      post.source || videoAttachment?.media?.source || videoDetails?.source || undefined,
+      videoAttachment?.media?.source || videoDetails?.source || undefined,
     video_thumbnail_url:
       videoAttachment?.media?.image?.src ||
       videoDetails?.picture ||
