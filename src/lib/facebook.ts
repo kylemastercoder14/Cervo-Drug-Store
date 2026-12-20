@@ -2,7 +2,7 @@ import { getDatabaseFacebookPageAccessToken } from "@/lib/facebook-settings";
 
 const GRAPH_API_VERSION = "v25.0";
 const POST_READ_FIELDS =
-  "id,message,full_picture,permalink_url,created_time,source,object_id,attachments{type,media_type,url,target{id,url},media{source,image{src}},subattachments{type,media_type,url,target{id,url},media{source,image{src}}}}}";
+  "id,message,full_picture,permalink_url,created_time,source,object_id,attachments{type,media_type,url,target{id,url},media{source,image{src}},subattachments{type,media_type,url,target{id,url},media{source,image{src}}}}";
 
 type GraphErrorPayload = {
   error?: {
