@@ -1,5 +1,3 @@
-import AWS from "aws-sdk";
-
 export class UploadError extends Error {
   constructor(message: string) {
     super(message);
@@ -7,114 +5,42 @@ export class UploadError extends Error {
   }
 }
 
-const S3_REGION = "ap-southeast-2";
-
-const createS3Client = () => {
-  AWS.config.update({
-    accessKeyId: process.env.NEXT_PUBLIC_S3_ACCESS_KEY_ID,
-    secretAccessKey: process.env.NEXT_PUBLIC_S3_SECRET_ACCESS_KEY,
-  });
-
-  return new AWS.S3({
-    params: {
-      Bucket: process.env.NEXT_PUBLIC_S3_BUCKET_NAME,
-    },
-    region: S3_REGION,
-  });
-};
-
+/**
+ * Uploads through the application server so storage credentials remain on the
+ * server and are read at request time instead of being bundled into the admin
+ * browser session.
+ */
 export async function upload(
   file: File,
-  progressCallback?: (progress: number) => void
+  progressCallback?: (progress: number) => void,
 ) {
+  const formData = new FormData();
+  formData.set("file", file);
+  progressCallback?.(0);
+
+  let response: Response;
   try {
-    if (
-      !process.env.NEXT_PUBLIC_S3_ACCESS_KEY_ID ||
-      !process.env.NEXT_PUBLIC_S3_SECRET_ACCESS_KEY ||
-      !process.env.NEXT_PUBLIC_S3_BUCKET_NAME
-    ) {
-      throw new UploadError(
-        "Image uploads are temporarily unavailable. Please try again later."
-      );
-    }
-
-    const s3 = createS3Client();
-
-    const file_key = `uploads/${Date.now().toString()}_${file.name.replace(
-      / /g,
-      "-"
-    )}`;
-
-    const params = {
-      Bucket: process.env.NEXT_PUBLIC_S3_BUCKET_NAME!,
-      Key: file_key,
-      Body: file,
-    };
-
-    const upload = s3
-      .putObject(params)
-      .on("httpUploadProgress", (evt) => {
-        const progress = Math.round((evt.loaded / evt.total) * 100);
-        if (progressCallback) {
-          progressCallback(progress); // Call the progress callback if provided
-        }
-      })
-      .promise();
-
-    await upload;
-
-    console.log("Successfully uploaded to S3:", file_key);
-
-    const url = `https://${process.env.NEXT_PUBLIC_S3_BUCKET_NAME}.s3.${S3_REGION}.amazonaws.com/${file_key}`;
-    return { url };
-  } catch (error) {
-    console.error("Error uploading to S3:", error);
-
-    if (error instanceof UploadError) {
-      throw error;
-    }
-
-    const awsError = error as {
-      code?: string;
-      message?: string;
-      statusCode?: number;
-    };
-
-    if (
-      awsError.code === "CredentialsError" ||
-      awsError.code === "InvalidAccessKeyId" ||
-      awsError.code === "SignatureDoesNotMatch"
-    ) {
-      throw new UploadError(
-        "We could not verify the upload service right now. Please try again later."
-      );
-    }
-
-    if (
-      awsError.code === "NetworkingError" ||
-      awsError.code === "TimeoutError" ||
-      awsError.statusCode === 408
-    ) {
-      throw new UploadError(
-        "Your image could not be uploaded because the connection timed out. Please check your internet and try again."
-      );
-    }
-
-    if (awsError.code === "RequestEntityTooLarge") {
-      throw new UploadError(
-        "This image file is too large to upload. Please choose a smaller file."
-      );
-    }
-
-    if (awsError.code === "AccessDenied") {
-      throw new UploadError(
-        "Image upload permission is currently unavailable. Please try again later."
-      );
-    }
-
+    response = await fetch("/api/upload", {
+      method: "POST",
+      body: formData,
+    });
+  } catch {
     throw new UploadError(
-      awsError.message ||
-        "We could not upload your image right now. Please try again in a moment."
+      "Unable to reach the upload service. Please check your connection and try again.",
     );
   }
+
+  const result = (await response.json().catch(() => null)) as {
+    error?: string;
+    url?: string;
+  } | null;
+
+  if (!response.ok || !result?.url) {
+    throw new UploadError(
+      result?.error || "We could not upload your file right now. Please try again.",
+    );
+  }
+
+  progressCallback?.(100);
+  return { url: result.url };
 }

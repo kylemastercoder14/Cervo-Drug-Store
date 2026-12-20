@@ -4,6 +4,7 @@
 import { getAdminForMutation } from "@/hooks/use-user";
 import db from "@/lib/db";
 import {
+  fetchFacebookPost,
   fetchFacebookPageFeed,
   publishFacebookPageNews,
   updateFacebookPageNews,
@@ -325,6 +326,7 @@ export const syncFacebookPostsToNews = async () => {
   try {
     const posts = await fetchFacebookPageFeed(pageId, 25);
     let syncedCount = 0;
+    const syncedPostIds = new Set<string>();
 
     for (const post of posts) {
       if (!post.id) {
@@ -333,6 +335,42 @@ export const syncFacebookPostsToNews = async () => {
 
       await syncFacebookPostToNews(post, "FACEBOOK_IMPORT");
       syncedCount += 1;
+      syncedPostIds.add(post.id);
+    }
+
+    // Reels are not consistently returned by Facebook's Page feed. Revisit
+    // already-imported Reel records that have only a thumbnail so a manual
+    // sync can download and attach their playable video source.
+    const imageOnlyReels = await db.news.findMany({
+      where: {
+        facebookPostId: { not: null },
+        videoUrl: null,
+        facebookPermalink: { contains: "/reel/" },
+      },
+      select: { facebookPostId: true },
+      orderBy: { updatedAt: "desc" },
+      take: 25,
+    });
+
+    for (const item of imageOnlyReels) {
+      if (!item.facebookPostId || syncedPostIds.has(item.facebookPostId)) {
+        continue;
+      }
+
+      try {
+        const post = await fetchFacebookPost(pageId, item.facebookPostId);
+        if (!post?.id) {
+          continue;
+        }
+
+        await syncFacebookPostToNews(post, "FACEBOOK_IMPORT");
+        syncedCount += 1;
+      } catch (error) {
+        console.error(
+          `Failed to repair Facebook Reel ${item.facebookPostId}:`,
+          error,
+        );
+      }
     }
 
     await db.logs.create({

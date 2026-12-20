@@ -2,7 +2,7 @@ import { getDatabaseFacebookPageAccessToken } from "@/lib/facebook-settings";
 
 const GRAPH_API_VERSION = "v25.0";
 const POST_READ_FIELDS =
-  "id,message,full_picture,permalink_url,created_time,attachments{type,url,target{id,url},media,subattachments{type,url,target{id,url},media}}";
+  "id,message,full_picture,permalink_url,created_time,source,object_id,attachments{type,media_type,url,target{id,url},media{source,image{src}},subattachments{type,media_type,url,target{id,url},media{source,image{src}}}}}";
 
 type GraphErrorPayload = {
   error?: {
@@ -57,6 +57,8 @@ export type FacebookGraphPost = {
   full_picture?: string;
   permalink_url?: string;
   created_time?: string;
+  source?: string;
+  object_id?: string;
   video_source_url?: string;
   video_thumbnail_url?: string;
   attachments?: {
@@ -66,6 +68,7 @@ export type FacebookGraphPost = {
 
 type FacebookGraphAttachment = {
   type?: string;
+  media_type?: string;
   url?: string;
   media?: {
     source?: string;
@@ -329,8 +332,15 @@ const findVideoAttachment = (
 ): FacebookGraphAttachment | undefined => {
   for (const attachment of attachments ?? []) {
     const type = attachment.type?.toLowerCase() || "";
+    const mediaType = attachment.media_type?.toLowerCase() || "";
 
-    if (type.includes("video") || attachment.media?.source) {
+    if (
+      type.includes("video") ||
+      type.includes("reel") ||
+      mediaType.includes("video") ||
+      mediaType.includes("reel") ||
+      attachment.media?.source
+    ) {
       return attachment;
     }
 
@@ -362,6 +372,28 @@ async function fetchFacebookVideoDetails(
   }
 
   return response.data;
+}
+
+async function enrichFacebookVideoPost(
+  post: FacebookGraphPost,
+  accessToken: string,
+): Promise<FacebookGraphPost> {
+  const videoAttachment = findVideoAttachment(post.attachments?.data);
+  const videoId = videoAttachment?.target?.id || post.object_id;
+  const videoDetails = videoId
+    ? await fetchFacebookVideoDetails(videoId, accessToken)
+    : null;
+
+  return {
+    ...post,
+    video_source_url:
+      post.source || videoAttachment?.media?.source || videoDetails?.source || undefined,
+    video_thumbnail_url:
+      videoAttachment?.media?.image?.src ||
+      videoDetails?.picture ||
+      post.full_picture ||
+      undefined,
+  };
 }
 
 export async function fetchFacebookPermalink(
@@ -566,21 +598,7 @@ export async function fetchFacebookPost(
       return null;
     }
 
-    const videoAttachment = findVideoAttachment(response.data.attachments?.data);
-    const videoDetails = videoAttachment?.target?.id
-      ? await fetchFacebookVideoDetails(videoAttachment.target.id, token)
-      : null;
-
-    return {
-      ...response.data,
-      video_source_url:
-        videoAttachment?.media?.source || videoDetails?.source || undefined,
-      video_thumbnail_url:
-        videoAttachment?.media?.image?.src ||
-        videoDetails?.picture ||
-        response.data.full_picture ||
-        undefined,
-    };
+    return enrichFacebookVideoPost(response.data, token);
   });
 }
 
@@ -610,23 +628,7 @@ export async function fetchFacebookPageFeed(pageId: string, limit = 25) {
     const posts = response.data.data ?? [];
 
     return Promise.all(
-      posts.map(async (post) => {
-        const videoAttachment = findVideoAttachment(post.attachments?.data);
-        const videoDetails = videoAttachment?.target?.id
-          ? await fetchFacebookVideoDetails(videoAttachment.target.id, token)
-          : null;
-
-        return {
-          ...post,
-          video_source_url:
-            videoAttachment?.media?.source || videoDetails?.source || undefined,
-          video_thumbnail_url:
-            videoAttachment?.media?.image?.src ||
-            videoDetails?.picture ||
-            post.full_picture ||
-            undefined,
-        };
-      }),
+      posts.map((post) => enrichFacebookVideoPost(post, token)),
     );
   });
 }

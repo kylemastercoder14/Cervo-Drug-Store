@@ -2,24 +2,26 @@ import AWS from "aws-sdk";
 import fs from "fs/promises";
 import path from "path";
 
-const S3_REGION = "ap-southeast-2";
+const S3_REGION = process.env.S3_REGION || "ap-southeast-2";
+const S3_ACCESS_KEY_ID =
+  process.env.S3_ACCESS_KEY_ID || process.env.NEXT_PUBLIC_S3_ACCESS_KEY_ID;
+const S3_SECRET_ACCESS_KEY =
+  process.env.S3_SECRET_ACCESS_KEY || process.env.NEXT_PUBLIC_S3_SECRET_ACCESS_KEY;
+const S3_BUCKET_NAME =
+  process.env.S3_BUCKET_NAME || process.env.NEXT_PUBLIC_S3_BUCKET_NAME;
 
 const hasS3Config = () =>
-  Boolean(
-    process.env.NEXT_PUBLIC_S3_ACCESS_KEY_ID &&
-      process.env.NEXT_PUBLIC_S3_SECRET_ACCESS_KEY &&
-      process.env.NEXT_PUBLIC_S3_BUCKET_NAME,
-  );
+  Boolean(S3_ACCESS_KEY_ID && S3_SECRET_ACCESS_KEY && S3_BUCKET_NAME);
 
 const createS3Client = () => {
   AWS.config.update({
-    accessKeyId: process.env.NEXT_PUBLIC_S3_ACCESS_KEY_ID,
-    secretAccessKey: process.env.NEXT_PUBLIC_S3_SECRET_ACCESS_KEY,
+    accessKeyId: S3_ACCESS_KEY_ID,
+    secretAccessKey: S3_SECRET_ACCESS_KEY,
   });
 
   return new AWS.S3({
     params: {
-      Bucket: process.env.NEXT_PUBLIC_S3_BUCKET_NAME,
+      Bucket: S3_BUCKET_NAME,
     },
     region: S3_REGION,
   });
@@ -41,7 +43,7 @@ export async function uploadBufferToPublicStorage({
 
     await s3
       .putObject({
-        Bucket: process.env.NEXT_PUBLIC_S3_BUCKET_NAME!,
+        Bucket: S3_BUCKET_NAME!,
         Key: normalizedKey,
         Body: buffer,
         ContentType: contentType,
@@ -49,7 +51,7 @@ export async function uploadBufferToPublicStorage({
       .promise();
 
     return {
-      url: `https://${process.env.NEXT_PUBLIC_S3_BUCKET_NAME}.s3.${S3_REGION}.amazonaws.com/${normalizedKey}`,
+      url: `https://${S3_BUCKET_NAME}.s3.${S3_REGION}.amazonaws.com/${normalizedKey}`,
     };
   }
 

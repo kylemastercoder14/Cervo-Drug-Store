@@ -1,11 +1,13 @@
 {
-  "ok": true,
+  "ok": false,
   "mode": "facebook-to-system",
-  "source": "public:home",
+  "source": "admin:news-page",
   "publishedToFacebookCount": 0,
-  "importedFromFacebookCount": 25,
+  "importedFromFacebookCount": 0,
   "publishErrors": [],
-  "importErrors": [],
-  "ranAt": "2026-09-16T05:38:11.592Z",
-  "message": "Facebook sync completed successfully."
+  "importErrors": [
+    "Cannot read properties of undefined (reading 'findUnique')"
+  ],
+  "ranAt": "2026-11-05T13:21:02.444Z",
+  "message": "Facebook sync completed with errors."
 }
